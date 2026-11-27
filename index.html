@@ -222,7 +222,7 @@ var DEMO={candidates:[
 <script>
 // ===== UI 逻辑（与内核隔离，输入时不重建输入框） =====
 var $=function(id){return document.getElementById(id)};
-var state={candidates:[{type:'electrolytic',L0:'',T0:'',Ta:'',Irms:'',esr:'',rth:'',target:''}]};
+var state=JSON.parse(JSON.stringify(DEMO));  // 默认载入示例，打开即见曲线；点"清空"可从空表开始
 
 var FIELDS={
   electrolytic:[
