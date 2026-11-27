@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>母线电容纹波电流与寿命估算工具</title>
+<style>
+:root{
+  --in-bg:#fff8e6; --in-bd:#f0d98a; --in-hd:#b8891a;
+  --calc-bg:#f2f4f7; --calc-bd:#cfd6df; --calc-hd:#55606e;
+  --out-bg:#eaf7ee; --out-bd:#a8d9b8; --out-hd:#2e7d48;
+  --ok:#2e7d48; --bad:#c0392b; --na:#7a7a7a;
+  --tx:#1f2733; --mut:#6b7480; --card:#fff; --line:#e2e6ec;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Microsoft YaHei","Segoe UI",sans-serif;color:var(--tx);background:#fafbfc;font-size:13px}
+header{background:#1f2733;color:#fff;padding:12px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header h1{font-size:17px;margin:0;font-weight:600}
+header .sub{color:#9fb0c4;font-size:12px}
+.hub-link{margin-left:auto;color:#9fd4ff;font-size:12px;text-decoration:none;border:1px solid #4a5a6d;padding:5px 11px;border-radius:5px}
+.hub-link:hover{background:#2b3644}
+.export-bar{background:#fff;border-bottom:1px solid var(--line);padding:8px 20px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.export-bar button{background:#2e7d48;color:#fff;border:0;border-radius:5px;padding:6px 13px;cursor:pointer;font-size:12px}
+.export-bar button:hover{background:#25623a}
+.export-bar button.ghost{background:#eef1f5;color:#33404f}
+.export-bar button.ghost:hover{background:#dde3ea}
+.export-bar .note{color:var(--mut);font-size:12px;margin-left:8px}
+.wrap{display:grid;grid-template-columns:minmax(340px,1.05fr) minmax(300px,0.95fr) minmax(280px,0.9fr);gap:12px;padding:14px 18px;align-items:start}
+@media(max-width:1150px){.wrap{grid-template-columns:1fr}}
+.panel{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
+.panel>.hd{padding:9px 13px;font-weight:600;font-size:13px;border-bottom:1px solid var(--line)}
+.panel.in>.hd{background:var(--in-bg);color:var(--in-hd);border-color:var(--in-bd)}
+.panel.calc>.hd{background:var(--calc-bg);color:var(--calc-hd);border-color:var(--calc-bd)}
+.panel.out>.hd{background:var(--out-bg);color:var(--out-hd);border-color:var(--out-bd)}
+.panel .bd{padding:12px}
+.cap-card{border:1px solid var(--line);border-radius:6px;padding:10px;margin-bottom:10px;background:#fffdf7}
+.cap-card .top{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.cap-card .top .idx{font-weight:700;color:#33404f}
+.cap-card .top select{padding:4px 6px;border:1px solid var(--line);border-radius:4px;font-size:12px}
+.cap-card .top .del{margin-left:auto;background:#fdecea;color:#c0392b;border:0;border-radius:4px;padding:3px 9px;cursor:pointer;font-size:11px}
+.fld{display:grid;grid-template-columns:1fr 96px;gap:6px;align-items:center;margin:5px 0}
+.fld label{font-size:12px;color:#44515f}
+.fld label small{display:block;color:#9aa3ae;font-size:10px}
+.fld input{width:100%;padding:5px 7px;border:1px solid var(--line);border-radius:4px;font-size:12px}
+.fld input:focus{outline:2px solid #f0d98a;border-color:#d4b34a}
+.add-btn{width:100%;background:#fff8e6;border:1px dashed var(--in-bd);color:var(--in-hd);border-radius:5px;padding:8px;cursor:pointer;font-size:12px}
+.add-btn:hover{background:#fdf1cf}
+.calc-card{border:1px solid var(--line);border-radius:6px;padding:10px;margin-bottom:10px;background:var(--calc-bg)}
+.calc-card .t{font-weight:600;color:#33404f;margin-bottom:6px;font-size:12px}
+.calc-row{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed #d8dee6;font-size:12px}
+.calc-row:last-child{border-bottom:0}
+.calc-row b{font-weight:600;font-variant-numeric:tabular-nums}
+.chk{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:700}
+.chk.PASS{background:#e2f3e8;color:var(--ok)}
+.chk.FAIL{background:#fdecea;color:var(--bad)}
+.chk.NA{background:#eceef1;color:var(--na)}
+.kpi{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.kpi .box{flex:1;min-width:70px;background:#fff;border:1px solid var(--line);border-radius:6px;padding:8px;text-align:center}
+.kpi .box .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+.kpi .box .l{font-size:11px;color:var(--mut)}
+.kpi .box.pass .v{color:var(--ok)}
+.kpi .box.fail .v{color:var(--bad)}
+.overall{text-align:center;padding:9px;border-radius:6px;font-weight:700;font-size:15px;margin-bottom:10px}
+.overall.PASS{background:#e2f3e8;color:var(--ok)}
+.overall.FAIL{background:#fdecea;color:var(--bad)}
+.overall.NA{background:#eceef1;color:var(--na)}
+textarea{width:100%;min-height:210px;border:1px solid var(--line);border-radius:5px;padding:9px;font-family:Consolas,monospace;font-size:11px;resize:vertical;background:#fbfcfd}
+.tip{font-size:11px;color:var(--mut);line-height:1.6;margin-top:8px}
+.row-actions{display:flex;gap:6px;margin-top:8px}
+.row-actions button{flex:1;font-size:11px;padding:5px;border:1px solid var(--line);background:#fff;border-radius:4px;cursor:pointer}
+.row-actions button:hover{background:#f2f4f7}
+@media print{
+  header,.export-bar,.panel.in,.panel.calc,.hub-link{display:none!important}
+  .wrap{display:block;padding:0}
+  .panel.out{border:0}
+  .panel.out>.hd{display:none}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>母线电容纹波电流与寿命估算</h1>
+  <span class="sub">电解：发热合成温度法 ｜ 薄膜：电压加速模型 ｜ 实测参数本人填</span>
+  <a class="hub-link" href="https://zhoujincheng981208.github.io/power-electronics-toolkit/" target="_blank">返回工具门户</a>
+</header>
+<div class="export-bar">
+  <button onclick="window.print()">打印 / 存 PDF</button>
+  <button class="ghost" onclick="copyReport()">复制报告文本</button>
+  <button class="ghost" onclick="exportCSV()">导出 CSV</button>
+  <button class="ghost" onclick="clearAll()">清空</button>
+  <button class="ghost" onclick="loadDemo()">载入示例</button>
+  <span class="note">所有硬件参数需按 datasheet 填写，留空项判 NA，不猜数</span>
+</div>
+
+<div class="wrap">
+  <section class="panel in">
+    <div class="hd">① 输入区 · 电容候选（黄色）</div>
+    <div class="bd">
+      <div id="capList"></div>
+      <button class="add-btn" onclick="addCap('electrolytic')">+ 添加电解电容</button>
+      <button class="add-btn" style="margin-top:6px" onclick="addCap('film')">+ 添加薄膜电容</button>
+      <div class="tip">
+        电解参数来源：L0/T0 取 datasheet「Load Life」；ESR 取「ESR @100Hz」；Rth 取「Thermal Resistance」。<br>
+        薄膜参数来源：L0/T0 取「Life」；V0 取额定电压；n 取厂商寿命曲线指数。全部由本人填写，工具不内置典型值。
+      </div>
+    </div>
+  </section>
+
+  <section class="panel calc">
+    <div class="hd">② 计算区 · 中间量与寿命（灰色）</div>
+    <div class="bd"><div id="calcBox"></div></div>
+  </section>
+
+  <section class="panel out">
+    <div class="hd">③ 校核区 · 判定与报告（绿色）</div>
+    <div class="bd">
+      <div id="overallBox"></div>
+      <div id="kpiBox"></div>
+      <textarea id="reportArea" readonly></textarea>
+      <div class="tip">寿命 ≥ 目标判 PASS；未填/非法参数判 NA。报告文本可复制到申报材料或测试记录。</div>
+    </div>
+  </section>
+</div>
+
+<script id="core">
+// ===== JS 计算内核：与 calc_core.py 同签名、同浮点顺序 =====
+function numOrNone(v){
+  if(v===null||v===undefined) return null;
+  var s=String(v).trim();
+  if(s==='') return null;
+  var x=Number(s);
+  if(!isFinite(x)) return null;
+  return x;
+}
+function judgeLife(life,target){
+  if(life===null||target===null) return 'NA';
+  return life>=target?'PASS':'FAIL';
+}
+function solveElectrolytic(p){
+  var L0=numOrNone(p.L0), T0=numOrNone(p.T0), Ta=numOrNone(p.Ta),
+      Irms=numOrNone(p.Irms), esr=numOrNone(p.esr), rth=numOrNone(p.rth),
+      target=numOrNone(p.target);
+  if([L0,T0,Ta,Irms,esr,rth].some(function(x){return x===null})) return naResult('electrolytic');
+  if(L0<=0||esr<0||rth<0||Irms<0||T0<=0) return naResult('electrolytic');
+  var pLoss=Irms*Irms*esr;
+  var deltaT=pLoss*rth;
+  var Tc=Ta+deltaT;
+  var L=L0*Math.pow(2,(T0-Tc)/10.0);
+  return {type:'electrolytic',p_loss:pLoss,delta_t:deltaT,tc:Tc,
+    life:L,target:target,verdict:judgeLife(L,target),
+    margin:target!==null?L-target:null,valid:true};
+}
+function solveFilm(p){
+  var L0=numOrNone(p.L0), T0=numOrNone(p.T0), Ta=numOrNone(p.Ta),
+      V=numOrNone(p.V), V0=numOrNone(p.V0), n=numOrNone(p.n),
+      target=numOrNone(p.target);
+  if([L0,T0,Ta,V,V0,n].some(function(x){return x===null})) return naResult('film');
+  if(L0<=0||V0<=0||V<0||n<0||T0<=0) return naResult('film');
+  var ratio=V/V0;
+  var fVolt=Math.pow(ratio,-n);
+  var fTemp=Math.pow(2,(T0-Ta)/10.0);
+  var L=L0*fVolt*fTemp;
+  return {type:'film',ratio:ratio,f_volt:fVolt,f_temp:fTemp,
+    life:L,target:target,verdict:judgeLife(L,target),
+    margin:target!==null?L-target:null,valid:true};
+}
+function naResult(kind){
+  var r={type:kind,life:null,target:null,verdict:'NA',margin:null,valid:false};
+  if(kind==='electrolytic'){r.p_loss=null;r.delta_t=null;r.tc=null;}
+  else{r.ratio=null;r.f_volt=null;r.f_temp=null;}
+  return r;
+}
+function solve(data){
+  var cands=data.candidates||[], results=[];
+  for(var i=0;i<cands.length;i++){
+    var t=String(cands[i].type||'').trim();
+    if(t==='electrolytic') results.push(solveElectrolytic(cands[i]));
+    else if(t==='film') results.push(solveFilm(cands[i]));
+    else {var r=naResult('unknown');r.type=t;results.push(r);}
+  }
+  var np=0,nf=0,na=0;
+  results.forEach(function(r){if(r.verdict==='PASS')np++;else if(r.verdict==='FAIL')nf++;else na++;});
+  var overall;
+  if(nf) overall='FAIL';
+  else if(na||results.length===0) overall='NA';
+  else overall='PASS';
+  return {results:results,stats:{n:results.length,pass:np,fail:nf,na:na},
+    overall:overall,report:reportText(results,overall)};
+}
+function fmt(x){
+  if(x===null||x===undefined) return '/';
+  if(typeof x==='string') return x;
+  return String(Number(x.toFixed(4)));
+}
+function reportText(results,overall){
+  var L=['母线电容纹波电流与寿命估算报告','================================'];
+  L.push('整体结论：'+overall);L.push('');
+  for(var i=0;i<results.length;i++){
+    var r=results[i];
+    var cn=r.type==='electrolytic'?'电解电容':(r.type==='film'?'薄膜电容':r.type);
+    L.push('['+(i+1)+'] '+cn);
+    if(r.type==='electrolytic'&&r.valid)
+      L.push('  纹波发热='+r.p_loss.toFixed(6)+' W  温升='+r.delta_t.toFixed(6)+' ℃  芯温='+r.tc.toFixed(6)+' ℃');
+    else if(r.type==='film'&&r.valid)
+      L.push('  电压比='+r.ratio.toFixed(6)+'  电压因子='+r.f_volt.toFixed(6)+'  温度因子='+r.f_temp.toFixed(6));
+    L.push('  估算寿命='+fmt(r.life)+' h  目标='+fmt(r.target)+' h  余量='+fmt(r.margin)+' h  判定='+r.verdict);
+    L.push('');
+  }
+  return L.join('\n');
+}
+var DEMO={candidates:[
+  {type:'electrolytic',L0:'2000',T0:'105',Ta:'45',Irms:'3.2',esr:'0.045',rth:'8',target:'1500'},
+  {type:'film',L0:'10000',T0:'85',Ta:'45',V:'600',V0:'800',n:'7',target:'20000'},
+  {type:'electrolytic'}
+]};
+</script>
+
+<script>
+// ===== UI 逻辑（与内核隔离，输入时不重建输入框） =====
+var $=function(id){return document.getElementById(id)};
+var state={candidates:[{type:'electrolytic',L0:'',T0:'',Ta:'',Irms:'',esr:'',rth:'',target:''}]};
+
+var FIELDS={
+  electrolytic:[
+    ['L0','额定寿命 L0 (h)','datasheet Load Life'],
+    ['T0','额定上限温度 T0 (℃)','Load Life 条件温度'],
+    ['Ta','环境温度 Ta (℃)','实测/工况'],
+    ['Irms','纹波电流 RMS (A)','实测有效值'],
+    ['esr','ESR (Ω)','ESR @100Hz'],
+    ['rth','热阻 Rth (℃/W)','Thermal Resistance'],
+    ['target','目标寿命 (h)','设计要求']
+  ],
+  film:[
+    ['L0','额定寿命 L0 (h)','datasheet Life'],
+    ['T0','额定上限温度 T0 (℃)','Life 条件温度'],
+    ['Ta','环境温度 Ta (℃)','实测/工况'],
+    ['V','实际直流电压 V (V)','母线电压'],
+    ['V0','额定电压 V0 (V)','datasheet'],
+    ['n','电压加速指数 n','厂商寿命曲线'],
+    ['target','目标寿命 (h)','设计要求']
+  ]
+};
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+
+// 输入区只在结构变化时重建（增删/切换/载入/清空）；打字时不重建
+function renderInputs(){
+  var h='';
+  for(var i=0;i<state.candidates.length;i++){
+    var c=state.candidates[i];
+    h+='<div class="cap-card"><div class="top"><span class="idx">#'+(i+1)+'</span>'
+      +'<select data-i="'+i+'" data-f="type" onchange="onTypeChange(this)">'
+      +'<option value="electrolytic"'+(c.type==='electrolytic'?' selected':'')+'>电解电容</option>'
+      +'<option value="film"'+(c.type==='film'?' selected':'')+'>薄膜电容</option>'
+      +'</select><button class="del" onclick="delCap('+i+')">删除</button></div>';
+    FIELDS[c.type].forEach(function(f){
+      h+='<div class="fld"><label>'+f[1]+'<small>'+f[2]+'</small></label>'
+        +'<input type="text" data-i="'+i+'" data-f="'+f[0]+'" value="'+esc(c[f[0]])+'" placeholder="待填"></div>';
+    });
+    h+='</div>';
+  }
+  $('capList').innerHTML=h;
+}
+function onTypeChange(sel){
+  var i=parseInt(sel.getAttribute('data-i')),t=sel.value;
+  state.candidates[i]={type:t};
+  FIELDS[t].forEach(function(f){state.candidates[i][f[0]]=''});
+  renderInputs(); refresh();
+}
+function addCap(t){state.candidates.push(Object.assign({type:t},Object.fromEntries(FIELDS[t].map(function(f){return [f[0],'']}))));renderInputs();refresh();}
+function delCap(i){state.candidates.splice(i,1);renderInputs();refresh();}
+
+// 打字：写回 state，然后只刷新计算区/校核区/报告，输入框不动
+$('capList').addEventListener('input',function(e){
+  var i=e.target.getAttribute('data-i'),f=e.target.getAttribute('data-f');
+  if(i===null||!f) return;
+  state.candidates[parseInt(i)][f]=e.target.value;
+  refresh();
+});
+
+function refresh(){
+  var res=solve({candidates:state.candidates});
+  // 计算区（整体重建，焦点不在其中）
+  var h='';
+  for(var i=0;i<res.results.length;i++){
+    var r=res.results[i];
+    var cn=r.type==='electrolytic'?'电解电容':(r.type==='film'?'薄膜电容':r.type);
+    h+='<div class="calc-card"><div class="t">#'+(i+1)+' '+cn+'</div>';
+    if(r.type==='electrolytic'){
+      h+=row('纹波发热 P',fmt(r.p_loss)+' W')+row('温升 ΔT',fmt(r.delta_t)+' ℃')+row('芯温 Tc',fmt(r.tc)+' ℃');
+    }else if(r.type==='film'){
+      h+=row('电压比 V/V0',fmt(r.ratio))+row('电压因子',fmt(r.f_volt))+row('温度因子',fmt(r.f_temp));
+    }
+    h+=row('估算寿命',fmt(r.life)+' h')+row('判定','<span class="chk '+r.verdict+'">'+r.verdict+'</span>');
+    h+='</div>';
+  }
+  $('calcBox').innerHTML=h||'<div class="tip">尚无候选，请添加电容。</div>';
+  // 校核区
+  var s=res.stats;
+  $('overallBox').innerHTML='<div class="overall '+res.overall+'">整体结论：'+res.overall+'</div>';
+  $('kpiBox').innerHTML='<div class="kpi">'
+    +kpi(s.pass,'PASS','pass')+kpi(s.fail,'FAIL','fail')+kpi(s.na,'NA','')+kpi(s.n,'总数','')+'</div>';
+  $('reportArea').value=res.report;
+}
+function row(k,v){return '<div class="calc-row"><span>'+k+'</span><b>'+v+'</b></div>'}
+function kpi(v,l,cls){return '<div class="box '+cls+'"><div class="v">'+v+'</div><div class="l">'+l+'</div></div>'}
+
+function copyReport(){var t=$('reportArea');t.select();document.execCommand('copy');alert('报告文本已复制')}
+function exportCSV(){
+  var res=solve({candidates:state.candidates});
+  var rows=[['序号','类型','纹波发热W','温升℃','芯温℃','电压比','电压因子','温度因子','估算寿命h','目标h','余量h','判定']];
+  res.results.forEach(function(r,i){
+    rows.push([i+1,r.type,fmt(r.p_loss),fmt(r.delta_t),fmt(r.tc),fmt(r.ratio),fmt(r.f_volt),fmt(r.f_temp),fmt(r.life),fmt(r.target),fmt(r.margin),r.verdict]);
+  });
+  var csv='\ufeff'+rows.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"'}).join(',')}).join('\n');
+  var blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
+  var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='电容寿命估算.csv';a.click();URL.revokeObjectURL(a.href);
+}
+function clearAll(){state.candidates=[{type:'electrolytic',L0:'',T0:'',Ta:'',Irms:'',esr:'',rth:'',target:''}];renderInputs();refresh();}
+function loadDemo(){state=JSON.parse(JSON.stringify(DEMO));renderInputs();refresh();}
+
+renderInputs();refresh();
+</script>
+</body>
+</html>
