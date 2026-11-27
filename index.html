@@ -69,6 +69,10 @@ textarea{width:100%;min-height:210px;border:1px solid var(--line);border-radius:
 .row-actions{display:flex;gap:6px;margin-top:8px}
 .row-actions button{flex:1;font-size:11px;padding:5px;border:1px solid var(--line);background:#fff;border-radius:4px;cursor:pointer}
 .row-actions button:hover{background:#f2f4f7}
+.chart{margin-top:9px;border-top:1px dashed #d8dee6;padding-top:7px}
+.chart .ct{font-size:11px;color:#44515f;font-weight:600;margin-bottom:3px}
+.chart svg{width:100%;height:auto;display:block}
+.chart .cl{font-size:10px;color:#8a939e}
 @media print{
   header,.export-bar,.panel.in,.panel.calc,.hub-link{display:none!important}
   .wrap{display:block;padding:0}
@@ -291,6 +295,7 @@ function refresh(){
       h+=row('电压比 V/V0',fmt(r.ratio))+row('电压因子',fmt(r.f_volt))+row('温度因子',fmt(r.f_temp));
     }
     h+=row('估算寿命',fmt(r.life)+' h')+row('判定','<span class="chk '+r.verdict+'">'+r.verdict+'</span>');
+    h+=chartsFor(i,r);
     h+='</div>';
   }
   $('calcBox').innerHTML=h||'<div class="tip">尚无候选，请添加电容。</div>';
@@ -303,6 +308,83 @@ function refresh(){
 }
 function row(k,v){return '<div class="calc-row"><span>'+k+'</span><b>'+v+'</b></div>'}
 function kpi(v,l,cls){return '<div class="box '+cls+'"><div class="v">'+v+'</div><div class="l">'+l+'</div></div>'}
+
+// ---- SVG 敏感性曲线（对数纵轴；内核不动，纯呈现）----
+function log10(x){return Math.log(x)/Math.LN10}
+// cfg: {title,xLabel,xMin,xMax,pts:[[x,L]...],curX,curL,target,verdict}
+function curveSVG(cfg){
+  var W=420,H=170,L=46,R=12,T=16,B=30,pw=W-L-R,ph=H-T-B;
+  var all=cfg.pts.map(function(p){return p[1]}).filter(function(y){return y>0&&isFinite(y)});
+  if(cfg.curL>0&&isFinite(cfg.curL)) all.push(cfg.curL);
+  if(cfg.target>0&&isFinite(cfg.target)) all.push(cfg.target);
+  if(!all.length) return '';
+  var lo=Math.min.apply(null,all.map(log10)), hi=Math.max.apply(null,all.map(log10));
+  if(hi-lo<1.2){var mid=(hi+lo)/2;lo=mid-0.6;hi=mid+0.6}
+  var padv=(hi-lo)*0.12; lo-=padv; hi+=padv;
+  var x0=cfg.xMin,x1=cfg.xMax;
+  if(x1<=x0) x1=x0+1;
+  function X(x){return L+(x-x0)/(x1-x0)*pw}
+  function Y(life){return T+ph-(log10(Math.max(life,1e-12))-lo)/(hi-lo)*ph}
+  var s='<svg viewBox="0 0 '+W+' '+H+'" xmlns="http://www.w3.org/2000/svg" style="font-size:10px;color:#55606e">';
+  // 网格 + 纵轴刻度（10 的整数次幂）
+  var step=Math.max(1,Math.ceil((hi-lo)/4));
+  for(var g=Math.ceil(lo);g<=hi;g+=step){
+    var yy=T+ph-(g-lo)/(hi-lo)*ph;
+    s+='<line x1="'+L+'" y1="'+yy.toFixed(1)+'" x2="'+(W-R)+'" y2="'+yy.toFixed(1)+'" stroke="#e2e6ec" stroke-width="1"/>';
+    s+='<text x="'+(L-5)+'" y="'+(yy+3).toFixed(1)+'" text-anchor="end" fill="#8a939e">10^'+g+'</text>';
+  }
+  // 横轴
+  s+='<line x1="'+L+'" y1="'+(T+ph)+'" x2="'+(W-R)+'" y2="'+(T+ph)+'" stroke="#b9c1cc" stroke-width="1"/>';
+  for(var k=0;k<=4;k++){
+    var xv=x0+(x1-x0)*k/4, xx=X(xv);
+    s+='<line x1="'+xx.toFixed(1)+'" y1="'+(T+ph)+'" x2="'+xx.toFixed(1)+'" y2="'+(T+ph+3)+'" stroke="#b9c1cc"/>';
+    s+='<text x="'+xx.toFixed(1)+'" y="'+(T+ph+13)+'" text-anchor="middle" fill="#8a939e">'+fmt(xv)+'</text>';
+  }
+  s+='<text x="'+(W-R)+'" y="'+(H-2)+'" text-anchor="end" fill="#8a939e">'+cfg.xLabel+'</text>';
+  // 曲线
+  var d='';
+  for(var i=0;i<cfg.pts.length;i++){
+    var p=cfg.pts[i],py=Y(p[1]);
+    d+=(i?'L':'M')+X(p[0]).toFixed(1)+' '+py.toFixed(1)+' ';
+  }
+  s+='<path d="'+d+'" fill="none" stroke="#4a7fa8" stroke-width="1.8"/>';
+  // 目标寿命虚线
+  if(cfg.target>0&&isFinite(cfg.target)){
+    var ty=Y(cfg.target);
+    s+='<line x1="'+L+'" y1="'+ty.toFixed(1)+'" x2="'+(W-R)+'" y2="'+ty.toFixed(1)+'" stroke="#c0392b" stroke-width="1.2" stroke-dasharray="5 3"/>';
+    s+='<text x="'+(W-R-2)+'" y="'+(ty-3).toFixed(1)+'" text-anchor="end" fill="#c0392b">目标 '+fmt(cfg.target)+'h</text>';
+  }
+  // 当前工作点
+  if(cfg.curL>0&&isFinite(cfg.curL)){
+    var cx=X(cfg.curX),cy=Y(cfg.curL),col=cfg.verdict==='FAIL'?'#c0392b':(cfg.verdict==='PASS'?'#2e7d48':'#7a7a7a');
+    s+='<line x1="'+cx.toFixed(1)+'" y1="'+cy.toFixed(1)+'" x2="'+cx.toFixed(1)+'" y2="'+(T+ph)+'" stroke="'+col+'" stroke-width="1" stroke-dasharray="3 2"/>';
+    s+='<circle cx="'+cx.toFixed(1)+'" cy="'+cy.toFixed(1)+'" r="4.5" fill="'+col+'" stroke="#fff" stroke-width="1.2"/>';
+    s+='<text x="'+(cx+6).toFixed(1)+'" y="'+(cy-6).toFixed(1)+'" fill="'+col+'">当前</text>';
+  }
+  s+='</svg>';
+  return '<div class="chart"><div class="ct">'+cfg.title+'</div>'+s+'</div>';
+}
+// 按候选原始参数生成曲线（原始参数在 state 里，结果在 res 里）
+function chartsFor(i,r){
+  var p=state.candidates[i],out='';
+  if(r.type==='electrolytic'&&r.valid){
+    var L0=numOrNone(p.L0),T0=numOrNone(p.T0),Ta=numOrNone(p.Ta),esr=numOrNone(p.esr),rth=numOrNone(p.rth);
+    // 芯温敏感性：横轴 Tc 从 Ta 到 T0+10
+    var a=Ta-2,b=T0+10,pts1=[];
+    for(var k=0;k<=40;k++){var tc=a+(b-a)*k/40;pts1.push([tc,L0*Math.pow(2,(T0-tc)/10)])}
+    out+=curveSVG({title:'寿命 vs 芯温 Tc（每 +10℃ 寿命减半）',xLabel:'Tc ℃',xMin:a,xMax:b,pts:pts1,curX:r.tc,curL:r.life,target:r.target,verdict:r.verdict});
+    // 纹波敏感性：横轴 Irms 从 0 到当前 1.8 倍
+    var imax=Math.max(numOrNone(p.Irms)*1.8,0.5),pts2=[];
+    for(var k2=0;k2<=40;k2++){var ir=imax*k2/40,tcx=Ta+ir*ir*esr*rth;pts2.push([ir,L0*Math.pow(2,(T0-tcx)/10)])}
+    out+=curveSVG({title:'寿命 vs 纹波电流 RMS',xLabel:'Irms A',xMin:0,xMax:imax,pts:pts2,curX:numOrNone(p.Irms),curL:r.life,target:r.target,verdict:r.verdict});
+  }else if(r.type==='film'&&r.valid){
+    var L0f=numOrNone(p.L0),T0f=numOrNone(p.T0),Taf=numOrNone(p.Ta),nf=numOrNone(p.n);
+    var rLo=0.3,rHi=1.1,pts3=[];
+    for(var k3=0;k3<=40;k3++){var vr=rLo+(rHi-rLo)*k3/40;pts3.push([vr,L0f*Math.pow(vr,-nf)*Math.pow(2,(T0f-Taf)/10)])}
+    out+=curveSVG({title:'寿命 vs 电压比 V/V0（n='+fmt(nf)+'）',xLabel:'V/V0',xMin:rLo,xMax:rHi,pts:pts3,curX:r.ratio,curL:r.life,target:r.target,verdict:r.verdict});
+  }
+  return out;
+}
 
 function copyReport(){var t=$('reportArea');t.select();document.execCommand('copy');alert('报告文本已复制')}
 function exportCSV(){
